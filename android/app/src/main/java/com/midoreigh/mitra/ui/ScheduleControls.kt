@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bed
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Bed
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -93,16 +94,23 @@ fun ScheduleButtons(ui: UiState, store: ACStore, editProfiles: (() -> Unit)?) {
         val next = listOfNotNull(offTimer?.let { "Off" to it }, onTimer?.let { "On" to it }).minByOrNull { it.second }
         ScheduleButton(
             title = "Timer",
-            detail = next?.let { "${it.first} at ${clock.time(it.second, now)}" } ?: "Off or on later",
+            detail = next?.let { "${it.first} ${clock.time(it.second, now)}" } ?: "Later",
             hint = timers.joinToString(" · ").ifEmpty { "Turn the AC off or on at a set time" },
             icon = if (next != null) Icons.Rounded.Timer else Icons.Outlined.Timer,
             isOn = next != null, tint = MitraColors.timer, enabled = ui.canControl, modifier = Modifier.weight(1f),
         ) { sheet = "timer" }
+        ScheduleButton(
+            title = "Clean",
+            detail = if (state.clean) "Cleaning" else "Self-clean",
+            hint = if (state.clean) "Clean is running (CL). Tap to stop." else "Start self-clean (CL)",
+            icon = Icons.Rounded.CleaningServices,
+            isOn = state.clean, tint = MitraColors.clean, enabled = ui.canControl, modifier = Modifier.weight(1f),
+        ) { store.send(ACCommand.Clean(!state.clean)) }
         val running = ui.runningSleepProfile
         ScheduleButton(
             title = "Sleep",
             detail = when {
-                state.sleepProfile == null -> "Hour by hour"
+                state.sleepProfile == null -> "Hourly"
                 else -> running?.name ?: "Profile on"
             },
             hint = when {
@@ -146,23 +154,23 @@ private fun ScheduleButton(
             .glass(shape)
             .background(wash, shape)
             .hinted("$title: $detail", hintState, enabled, onClick = onClick)
-            .padding(start = 8.dp, end = 14.dp),
+            .padding(start = 6.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(38.dp).background(
+            Modifier.size(30.dp).background(
                 if (isOn) Brush.verticalGradient(listOf(disc.mix(Color.White, 0.18f), disc)) else Brush.linearGradient(listOf(disc, disc)),
                 CircleShape,
             ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(21.dp))
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(17.dp))
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(6.dp))
         Column {
-            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             AnimatedContent(detail, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "detail") {
-                Text(it, color = MitraColors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it, color = MitraColors.secondaryText, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
     }

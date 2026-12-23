@@ -28,6 +28,7 @@ object MitraColors {
     val powerful = Color(0xFFCC570F)
     val converti = Color(0xFF007380)
     val nanoe = Color(0xFF6B52D1)
+    val clean = Color(0xFF1F6BE6)
     /** A lit bulb: warm incandescent amber, light enough that its icon is dark. */
     val bulb = Color(0xFFFFBD5C)
     val bulbIcon = Color(0xFF4D2B00)

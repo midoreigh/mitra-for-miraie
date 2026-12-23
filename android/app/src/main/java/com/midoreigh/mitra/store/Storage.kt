@@ -143,7 +143,7 @@ class SharedStore(context: Context) {
     private fun encodeState(s: ACState) = JSONObject()
         .put("isOn", s.isOn).put("setpoint", s.setpoint).put("mode", s.mode.raw).put("fan", s.fan.raw)
         .put("verticalLouver", s.verticalLouver).put("horizontalLouver", s.horizontalLouver)
-        .put("eco", s.eco).put("powerful", s.powerful).put("converti", s.converti ?: 0).put("display", s.display)
+        .put("eco", s.eco).put("powerful", s.powerful).put("clean", s.clean).put("converti", s.converti ?: 0).put("display", s.display)
         .put("nanoe", s.nanoe?.let { if (it) "on" else "off" } ?: "")
         .put("roomTemperature", s.roomTemperature ?: JSONObject.NULL)
         .put("isOnline", s.isOnline).put("firmware", s.firmware ?: "").put("updatedAt", s.updatedAt)
@@ -161,6 +161,7 @@ class SharedStore(context: Context) {
             horizontalLouver = o.optInt("horizontalLouver"),
             eco = o.optBoolean("eco"),
             powerful = o.optBoolean("powerful"),
+            clean = o.optBoolean("clean"),
             converti = o.optInt("converti"),
             display = o.optBoolean("display", true),
             nanoe = when (o.optString("nanoe")) { "on" -> true; "off" -> false; else -> null },

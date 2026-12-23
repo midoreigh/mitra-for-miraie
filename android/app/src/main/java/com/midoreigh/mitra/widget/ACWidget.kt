@@ -74,13 +74,13 @@ class ACWidget : GlanceAppWidget() {
                     Box(
                         GlanceModifier
                             .size(36.dp)
-                            .background(ImageProvider(if (s.isOn) R.drawable.widget_power_on else R.drawable.widget_power_off))
-                            .clickable(actionRunCallback<CommandAction>(actionParametersOf(CommandAction.key to if (s.isOn) "off" else "on"))),
+                            .background(ImageProvider(if (s.isRunning) R.drawable.widget_power_on else R.drawable.widget_power_off))
+                            .clickable(actionRunCallback<CommandAction>(actionParametersOf(CommandAction.key to if (s.isRunning) "off" else "on"))),
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
-                            ImageProvider(R.drawable.ic_power), contentDescription = if (s.isOn) "Turn off" else "Turn on",
-                            colorFilter = ColorFilter.tint(ColorProvider(if (s.isOn) Color.Black else Color.White)),
+                            ImageProvider(R.drawable.ic_power), contentDescription = if (s.isRunning) "Turn off" else "Turn on",
+                            colorFilter = ColorFilter.tint(ColorProvider(if (s.isRunning) Color.Black else Color.White)),
                             modifier = GlanceModifier.size(20.dp),
                         )
                     }
@@ -94,8 +94,8 @@ class ACWidget : GlanceAppWidget() {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Column(GlanceModifier.defaultWeight()) {
                         Text(
-                            if (s.mode.usesSetpoint) ACState.formatTemperature(s.setpoint) else "Fan",
-                            style = TextStyle(color = if (s.isOn) white else dim, fontSize = 40.sp),
+                            if (s.clean) "CL" else if (s.mode.usesSetpoint) ACState.formatTemperature(s.setpoint) else "Fan",
+                            style = TextStyle(color = if (s.isRunning) white else dim, fontSize = 40.sp),
                         )
                         s.roomTemperatureText?.let { Text("Room $it", style = TextStyle(color = dim, fontSize = 12.sp)) }
                     }

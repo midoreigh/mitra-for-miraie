@@ -353,7 +353,7 @@ fun ACUnitScene(
 
         // The set temperature glowing through the casing, lit while the AC runs with its display
         // on. It glows up out of a soft blur when it lights, and dims quickly when it goes out.
-        val lit = state.isOn && state.display
+        val lit = (state.isOn || state.clean) && state.display
         val glow by animateFloatAsState(
             if (lit) 1f else 0f,
             if (lit) tween(700, delayMillis = 100, easing = EaseOut) else tween(350, easing = EaseIn),
@@ -406,11 +406,13 @@ private fun UnitReadout(state: ACState, height: Dp) {
     )
     val up = rememberRising(state.setpoint)
     AnimatedContent(
-        targetState = state.mode.usesSetpoint,
+        targetState = state.clean || state.mode.usesSetpoint,
         transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(150))) },
         label = "readout",
     ) { usesSetpoint ->
-        if (usesSetpoint) {
+        if (state.clean) {
+            Text("CL", style = style, maxLines = 1)
+        } else if (usesSetpoint) {
             // Like the big temperature, only the digits that change roll.
             RollingText(ACState.formatTemperature(state.setpoint).dropLast(1), up, durationMs = 300) {
                 Text(it.toString(), style = style, maxLines = 1)

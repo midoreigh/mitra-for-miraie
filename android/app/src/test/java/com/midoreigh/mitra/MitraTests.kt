@@ -59,6 +59,23 @@ class MitraTests {
         assertFalse(ACCommand.isConfirmed(listOf(ACCommand.Mode(ACMode.DRY)), mapOf("acmd" to "cool")))
     }
 
+    @Test fun cleanMode() {
+        // Clean started in the official app: acec on, AC not cooling, no room reading.
+        val state = ACState().applying(mapOf("ps" to "on", "acmd" to "cool", "actmp" to "25", "acec" to "on", "rmtmp" to "0.0"))
+        assertTrue(state.clean)
+        assertFalse(state.isRunning)
+        assertEquals("Cleaning (CL)", state.summary)
+        assertNull(state.roomTemperature)
+        assertNull(state.roomTemperatureText)
+        val message = ACCommand.message(listOf(ACCommand.Clean(true)))
+        assertEquals("on", message["acec"])
+        assertEquals("off", message["acem"])
+        assertEquals("off", message["acpm"])
+        assertEquals(0, message["cnv"])
+        assertTrue(ACCommand.isConfirmed(listOf(ACCommand.Clean(true)), mapOf("acec" to "on", "acem" to "off", "acpm" to "off", "cnv" to 0)))
+        assertFalse(state.applying(mapOf("acec" to "off")).clean)
+    }
+
     @Test fun horizontalOrder() {
         assertEquals(listOf(1, 2, 3, 4, 5), listOf(2, 3, 1, 4, 5).map(Louver::horizontalSlot))
         assertEquals("Centre", Louver.horizontalLabel(1))

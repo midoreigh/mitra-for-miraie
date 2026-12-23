@@ -114,7 +114,8 @@ fun ControlScreen(ui: UiState, store: ACStore, openSettings: () -> Unit) {
         val sceneTop = top + 70.dp
         // Offline, nothing the AC last reported can be trusted, so it's drawn idle: no air and a
         // dark display, with only the red light on.
-        val drawn = if (state.isOnline) state else state.copy(isOn = false)
+        // Clean (CL) is drawn idle with a CL readout: no airflow, not "on in Cool".
+        val drawn = if (!state.isOnline || state.clean) state.copy(isOn = false) else state
         GraphiteBackdrop(drawn.isOn, Modifier.fillMaxSize())
         ACUnitScene(
             drawn,
@@ -154,7 +155,7 @@ fun ControlScreen(ui: UiState, store: ACStore, openSettings: () -> Unit) {
 /** Controls fade a little while the AC is off, and a lot while it's offline, when they can't be used. */
 private fun controlAlpha(state: ACState, off: Float): Float = when {
     !state.isOnline -> 0.35f
-    state.isOn -> 1f
+    state.isRunning -> 1f
     else -> off
 }
 
@@ -176,10 +177,10 @@ private fun ControlPanel(ui: UiState, store: ACStore, editProfiles: (() -> Unit)
         AnimatedVisibility(!state.isOnline, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             OfflineBanner(ui.selected?.name ?: "The AC")
         }
-        Louvers(state, ui.canControl, store)
+        Louvers(state, ui.canControl && !state.clean, store)
         Column(Modifier.alpha(controlsAlpha), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            FanBar(state, ui.canControl) { store.send(ACCommand.Fan(it)) }
-            ModeBar(state, ui, ui.canControl) { store.send(ACCommand.Mode(it)) }
+            FanBar(state, ui.canControl && !state.clean) { store.send(ACCommand.Fan(it)) }
+            ModeBar(state, ui, ui.canControl && !state.clean) { store.send(ACCommand.Mode(it)) }
             Features(state, ui, store)
         }
         // Not dimmed while the AC is off: a timer can turn it on.
@@ -200,7 +201,10 @@ private fun Header(ui: UiState, store: ACStore, openSettings: () -> Unit) {
     val state = ui.state
     val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        PowerButton(state.isOn, ui.canControl) { store.send(ACCommand.Power(!state.isOn)) }
+        PowerButton(state.isRunning, ui.canControl) {
+            if (state.clean) store.send(ACCommand.Clean(false), ACCommand.Power(true))
+            else store.send(ACCommand.Power(!state.isOn))
+        }
         Spacer(Modifier.width(12.dp))
         DeviceName(ui, store, Modifier.weight(1f))
         if (ui.isPreviewing) {
@@ -312,7 +316,7 @@ private fun DeviceName(ui: UiState, store: ACStore, modifier: Modifier) {
 @Composable
 private fun Temperature(state: ACState, canControl: Boolean, step: (Double) -> Unit) {
     val alpha by animateFloatAsState(controlAlpha(state, off = 0.6f), tween(300), label = "temperature")
-    val enabled = canControl && state.mode.usesSetpoint
+    val enabled = canControl && state.mode.usesSetpoint && !state.clean
     Row(
         Modifier.fillMaxWidth().alpha(alpha),
         verticalAlignment = Alignment.CenterVertically,
@@ -320,12 +324,12 @@ private fun Temperature(state: ACState, canControl: Boolean, step: (Double) -> U
     ) {
         RoundButton(Icons.Rounded.Remove, "Cooler", enabled && state.setpoint > ACState.MIN_TEMPERATURE, size = 56.dp) { step(-1.0) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val big = if (state.mode.usesSetpoint) ACState.formatTemperature(state.setpoint).dropLast(1) else "Fan"
+            val big = if (state.clean) "CL" else if (state.mode.usesSetpoint) ACState.formatTemperature(state.setpoint).dropLast(1) else "Fan"
             val hint = rememberHint(if (state.mode.usesSetpoint) "Set temperature" else "Fan only: no set temperature")
             Box(Modifier.semantics { contentDescription = if (state.mode.usesSetpoint) "Set to $big degrees" else "Fan only" }) {
                 val up = rememberRising(state.setpoint)
                 AnimatedContent(
-                    targetState = state.mode.usesSetpoint,
+                    targetState = state.clean || state.mode.usesSetpoint,
                     transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(150))) },
                     contentAlignment = Alignment.Center,
                     label = "usesSetpoint",
@@ -334,10 +338,14 @@ private fun Temperature(state: ACState, canControl: Boolean, step: (Double) -> U
                         BigText("Fan")
                         return@AnimatedContent
                     }
+                    if (state.clean) {
+                        BigText("CL")
+                        return@AnimatedContent
+                    }
                     // The degree sign hangs off the number, so the digits themselves sit centred.
                     Box {
                         RollingText(big, up) { BigText(it.toString()) }
-                        BigText("°", Modifier.align(Alignment.TopEnd).offset(x = 30.dp))
+                        if (!state.clean) BigText("°", Modifier.align(Alignment.TopEnd).offset(x = 30.dp))
                     }
                 }
                 // Long-press the number to name it.
@@ -462,7 +470,7 @@ private fun FanGlyph(color: Color) {
  */
 @Composable
 private fun Features(state: ACState, ui: UiState, store: ACStore) {
-    val enabled = ui.canControl
+    val enabled = ui.canControl && !state.clean
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FeatureButton(if (state.eco) Icons.Rounded.Eco else Icons.Outlined.Eco, "Eco: ${onOff(state.eco)}",
             state.eco, MitraColors.eco, Modifier.weight(1f), enabled) { store.send(ACCommand.Eco(!state.eco)) }

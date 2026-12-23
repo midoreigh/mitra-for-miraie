@@ -25,7 +25,7 @@ class PowerTileService : TileService() {
     override fun onClick() {
         val device = service.shared.selectedDevice ?: return
         val state = service.shared.state(device.id) ?: ACState()
-        val command = ACCommand.Power(!state.isOn)
+        val command = ACCommand.Power(!state.isRunning)
         // Show the change at once; the AC's reply settles it.
         show(device.name, state.applying(command), signedIn = true)
         scope.launch {
@@ -54,7 +54,7 @@ class PowerTileService : TileService() {
         }
         tile.state = when {
             !signedIn || state?.isOnline == false -> Tile.STATE_UNAVAILABLE
-            state?.isOn == true -> Tile.STATE_ACTIVE
+            state?.isRunning == true -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
         tile.updateTile()

@@ -105,6 +105,8 @@ data class ACState(
     val horizontalLouver: Int = Louver.SWING,
     val eco: Boolean = false,
     val powerful: Boolean = false,
+    /** Self-clean (CL) running; MirAIe reports it as acec while the AC itself is not cooling. */
+    val clean: Boolean = false,
     /** The Converti7 level in percent; 0 or null when off. */
     val converti: Int? = null,
     val display: Boolean = true,
@@ -138,13 +140,15 @@ data class ACState(
         double(fields["achs"])?.let { s = s.copy(horizontalLouver = it.toInt()) }
         string(fields["acem"])?.let { s = s.copy(eco = it == "on") }
         string(fields["acpm"])?.let { s = s.copy(powerful = it == "on") }
+        string(fields["acec"])?.let { s = s.copy(clean = it == "on") }
         double(fields["cnv"])?.let { s = s.copy(converti = it.toInt()) }
         string(fields["acdc"])?.let { s = s.copy(display = it != "off") }
         string(fields["acng"])?.let { s = s.copy(nanoe = it == "on") }
         string(fields["onlineStatus"])?.let { s = s.copy(isOnline = it == "true") }
         double(fields["rssi"])?.let { s = s.copy(wifiSignal = it.toInt()) }
         string(fields["rmtmp"])?.let { value ->
-            roomTemperature(value, s.firmware)?.let { s = s.copy(roomTemperature = it) }
+            // 0.0 is what the AC reports when it has no room reading (e.g. standby/Clean).
+            s = s.copy(roomTemperature = roomTemperature(value, s.firmware)?.takeIf { it in 1.0..60.0 })
         }
         // Timers come back as the time they go off; -1 when not set.
         list(fields["actm"])?.takeIf { it.size == 2 }?.let { s = s.copy(offTimer = timer(it[0]), onTimer = timer(it[1])) }
@@ -175,6 +179,7 @@ data class ACState(
     val summary: String
         get() {
             if (!isOnline) return "Offline"
+            if (clean) return "Cleaning (CL)"
             if (!isOn) return "Off"
             val target = formatTemperature(setpoint)
             return when (mode) {
@@ -186,7 +191,10 @@ data class ACState(
             }
         }
 
-    val roomTemperatureText: String? get() = roomTemperature?.let { "%.1f°".format(it) }
+    val roomTemperatureText: String? get() = roomTemperature?.takeIf { it in 1.0..60.0 }?.let { "%.1f°".format(it) }
+
+    /** True only when actually running a mode; Clean (CL) is not cooling. */
+    val isRunning: Boolean get() = isOn && !clean
 
     companion object {
         const val MIN_TEMPERATURE = 16.0
@@ -251,6 +259,7 @@ sealed interface ACCommand {
     data class HorizontalLouver(val position: Int) : ACCommand
     data class Eco(val on: Boolean) : ACCommand
     data class Powerful(val on: Boolean) : ACCommand
+    data class Clean(val on: Boolean) : ACCommand
     data class Display(val on: Boolean) : ACCommand
     data class Nanoe(val on: Boolean) : ACCommand
     data class ConvertiLevel(val level: Int) : ACCommand
@@ -273,13 +282,16 @@ sealed interface ACCommand {
             is VerticalLouver -> mapOf("acvs" to louver(position))
             is HorizontalLouver -> mapOf("achs" to louver(position))
             // Eco and Powerful are mutually exclusive; the MirAIe app sets 26 °C when enabling Eco.
-            is Eco -> if (on) mapOf("acem" to "on", "acpm" to "off", "actmp" to "26") else mapOf("acem" to "off")
-            is Powerful -> if (on) mapOf("acpm" to "on", "acem" to "off") else mapOf("acpm" to "off")
+            is Eco -> if (on) mapOf("acem" to "on", "acpm" to "off", "acec" to "off", "actmp" to "26") else mapOf("acem" to "off")
+            is Powerful -> if (on) mapOf("acpm" to "on", "acem" to "off", "acec" to "off") else mapOf("acpm" to "off")
+            // Clean preset, as other MirAIe clients send it: acec on, Eco/Powerful/Converti off.
+            is Clean -> if (on) mapOf("acec" to "on", "acem" to "off", "acpm" to "off", "cnv" to Converti.OFF)
+            else mapOf("acec" to "off")
             is Display -> mapOf("acdc" to onOff(on))
             is Nanoe -> mapOf("acng" to onOff(on))
             // Converti replaces Eco and Powerful, as in the MirAIe app.
             is ConvertiLevel -> if (level == Converti.OFF) mapOf("cnv" to Converti.OFF)
-            else mapOf("cnv" to level, "acem" to "off", "acpm" to "off")
+            else mapOf("cnv" to level, "acem" to "off", "acpm" to "off", "acec" to "off")
             // Sent as seconds from now, which the AC adds to its own clock.
             is Timers -> mapOf("actm" to listOf(seconds(off), seconds(on)))
             is StartSleep -> mapOf("acsp" to "on", "pid" to profile.id, "temps" to profile.wireTemperatures)
